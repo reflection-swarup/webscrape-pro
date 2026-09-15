@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 
+import ApiKeyBar from './components/ApiKeyBar'
 import HistoryPage from './pages/HistoryPage'
 import JobDetailPage from './pages/JobDetailPage'
 import NewJobPage from './pages/NewJobPage'
@@ -20,6 +21,7 @@ export default function App() {
             New job
           </NavLink>
           <NavLink to="/history">History</NavLink>
+          <ApiKeyBar />
         </nav>
       </header>
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -26,23 +26,43 @@ router = APIRouter(prefix="/configs", tags=["configurations"])
 NOT_FOUND = {404: {"model": ErrorResponse, "description": "Configuration not found"}}
 
 
-def _get_owned(db: Session, config_id: uuid.UUID) -> ScrapingConfig:
+def _get_owned(db: Session, config_id: uuid.UUID, owner: str) -> ScrapingConfig:
+    """Load a configuration that belongs to ``owner``.
+
+    Someone else's configuration is reported as missing rather than forbidden,
+    so the response cannot be used to probe which IDs exist. Built-in templates
+    have no owner and stay readable by everyone.
+    """
     config = db.get(ScrapingConfig, config_id)
     if config is None:
         raise ResourceNotFoundError(
             "The requested configuration does not exist.", detail=f"id={config_id}"
+        )
+    if config.user_id is not None and config.user_id != owner:
+        raise ResourceNotFoundError(
+            "The requested configuration does not exist.",
+            detail=f"id={config_id} not owned by {owner}",
         )
     return config
 
 
 @router.get("", response_model=ScrapingConfigListResponse, summary="List saved configurations")
 def list_configs(
-    pagination: Pagination = Depends(), db: Session = Depends(db_session)
+    request: Request,
+    pagination: Pagination = Depends(),
+    db: Session = Depends(db_session),
 ) -> ScrapingConfigListResponse:
-    total = db.execute(select(func.count()).select_from(ScrapingConfig)).scalar_one()
+    owner = client_id(request)
+    # Unowned rows (built-in templates, pre-authentication data) stay visible,
+    # matching _get_owned() above.
+    mine = or_(ScrapingConfig.user_id == owner, ScrapingConfig.user_id.is_(None))
+    total = db.execute(
+        select(func.count()).select_from(ScrapingConfig).where(mine)
+    ).scalar_one()
     configs = (
         db.execute(
             select(ScrapingConfig)
+            .where(mine)
             .order_by(ScrapingConfig.updated_at.desc())
             .limit(pagination.limit)
             .offset(pagination.offset)
@@ -150,9 +170,11 @@ def create_from_template(
     responses=NOT_FOUND,
 )
 def get_config(
-    config_id: uuid.UUID, db: Session = Depends(db_session)
+    request: Request, config_id: uuid.UUID, db: Session = Depends(db_session)
 ) -> ScrapingConfigOut:
-    return ScrapingConfigOut.model_validate(_get_owned(db, config_id))
+    return ScrapingConfigOut.model_validate(
+        _get_owned(db, config_id, client_id(request))
+    )
 
 
 @router.patch(
@@ -162,11 +184,12 @@ def get_config(
     responses=NOT_FOUND,
 )
 def update_config(
+    request: Request,
     config_id: uuid.UUID,
     payload: ScrapingConfigUpdate,
     db: Session = Depends(db_session),
 ) -> ScrapingConfigOut:
-    config = _get_owned(db, config_id)
+    config = _get_owned(db, config_id, client_id(request))
 
     if config.is_template:
         raise ConfigurationError(
@@ -203,8 +226,10 @@ def update_config(
     summary="Delete a saved configuration",
     responses=NOT_FOUND,
 )
-def delete_config(config_id: uuid.UUID, db: Session = Depends(db_session)) -> None:
-    config = _get_owned(db, config_id)
+def delete_config(
+    request: Request, config_id: uuid.UUID, db: Session = Depends(db_session)
+) -> None:
+    config = _get_owned(db, config_id, client_id(request))
     if config.is_template:
         raise ConfigurationError("Built-in templates cannot be deleted.")
     db.delete(config)

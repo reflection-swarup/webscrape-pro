@@ -9,6 +9,7 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
+from app.core.auth import ANONYMOUS, API_KEY_HEADER, Principal, authenticate
 from app.core.config import settings
 from app.db.session import get_db
 
@@ -44,11 +45,30 @@ class Pagination:
         self.offset = offset
 
 
-def client_id(request: Request) -> str:
-    """Best-effort caller identity.
+def require_api_key(request: Request) -> Principal:
+    """Authenticate the caller and stash the result on the request.
 
-    Authentication is phase 4 in the roadmap. Until then jobs are anonymous and
-    this only exists so the column is populated and the API surface does not
-    have to change when real users arrive.
+    Applied once to the whole v1 router in ``main.py`` rather than per route, so
+    a newly added endpoint is protected by default. Forgetting to opt in is a
+    much likelier mistake than deliberately opting out.
     """
+    principal = authenticate(request.headers.get(API_KEY_HEADER))
+    request.state.principal = principal
+    return principal
+
+
+def client_id(request: Request) -> str:
+    """The authenticated caller's identity, used as the row owner.
+
+    Falls back to the client address only when authentication is disabled, so
+    local development keeps the per-caller separation it had before.
+    """
+    principal: Principal | None = getattr(request.state, "principal", None)
+    if principal is not None and principal is not ANONYMOUS:
+        return principal.id
+    if settings.auth_enabled:
+        # Reached only if a route asks for the owner without depending on
+        # require_api_key. Authenticate here rather than silently widening
+        # access to every row owned by "anonymous".
+        return authenticate(request.headers.get(API_KEY_HEADER)).id
     return get_remote_address(request)

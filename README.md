@@ -148,7 +148,7 @@ unpleasant class of bug.
 ```bash
 git clone https://github.com/reflection-swarup/webscrape-pro.git
 cd webscrape-pro
-cp .env.example .env          # edit SECRET_KEY and the Postgres password
+cp .env.example .env          # set API_KEYS, SECRET_KEY and the Postgres password
 docker compose up --build
 ```
 
@@ -174,6 +174,7 @@ port — that is precisely the target its SSRF guard exists to protect.
 Or via the API:
 
 ```bash
+# If the server has API_KEYS set, add:  -H "X-API-Key: $WEBSCRAPE_KEY"
 curl -X POST http://localhost:8000/api/v1/scrape \
   -H 'Content-Type: application/json' \
   -d '{
@@ -445,6 +446,34 @@ Users submit arbitrary URLs, which makes SSRF the primary threat. The guard
 - **In-browser requests are intercepted too** — a rendered page cannot use
   `fetch()` to reach an internal address.
 
+### Authentication
+
+Every endpoint except `/health` requires an API key in the `X-API-Key` header.
+
+```bash
+curl -H "X-API-Key: $WEBSCRAPE_KEY" http://localhost:8000/api/v1/jobs
+```
+
+Keys are configured as comma-separated `label:secret` pairs:
+
+```bash
+API_KEYS=alice:Zx9...,demo:Qp4...
+# generate one:
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+- **The label is the owner.** It is written to `user_id` on every job and saved
+  configuration, so each key sees only its own work. Another key's job returns
+  `404`, not `403` — `403` would confirm the ID exists.
+- **Comparison is constant-time** (`hmac.compare_digest`), and every configured
+  key is checked even after a match, so response timing reveals neither which
+  key matched nor how many exist.
+- **A missing key and a wrong key return an identical body.** The difference is
+  useful only to someone guessing.
+- **Unset `API_KEYS` leaves the API open**, which is convenient locally and
+  refused outright in production: `ENVIRONMENT=production` with no keys raises
+  at startup rather than serving an anonymous scraping proxy to the internet.
+
 Other controls:
 
 | Control | Default |
@@ -454,6 +483,7 @@ Other controls:
 | Request timeout / job duration | 20 s / 15 min |
 | Rate limit on `POST /scrape` | 10 per minute per client |
 | CSV formula injection | Cells starting `=`, `+`, `-`, `@` are prefixed so spreadsheets never execute scraped text |
+| Authentication | API key per caller; required in production |
 | Container user | Non-root (`uid 10001`) |
 | Error responses | `{code, message}` only — never a traceback |
 
@@ -492,7 +522,7 @@ visible — collect it only with a lawful basis.
 
 ```bash
 cd backend
-pytest                              # 189 tests, no network or containers needed
+pytest                              # 230 tests, no network or containers needed
 pytest --cov=app --cov-report=term-missing
 ruff check .
 ```
@@ -509,6 +539,9 @@ are expensive:
 
 - **`test_security.py`** — 41 SSRF cases: metadata endpoints, CGNAT, IPv4-mapped
   IPv6, DNS rebinding, mixed public/private records, internal ports.
+- **`test_auth.py`** — 41 cases: key parsing, the production startup guard,
+  that every v1 route is gated, and that one key cannot read, export, cancel
+  or delete another key's job.
 - **`test_pipeline.py`** — end-to-end runs: pagination, deduplication across
   pages, all three robots.txt outcomes, drift detection, cancellation, and that
   failures never leak internals.
@@ -529,9 +562,10 @@ Worth stating plainly:
   suggestion — always confirm with preview.
 - **Non-verified templates are starting points, not working configurations.**
   Every site names its classes differently.
-- **No authentication yet.** Jobs are anonymous and anyone with access to the
-  deployment can see all of them. This is phase 4 of the roadmap; do not expose
-  a public deployment without adding it.
+- **Authentication is a shared-key scheme, not user accounts.** Keys are issued
+  by editing `API_KEYS` and restarting; there is no self-service sign-up,
+  password reset or role model. That is the right size for a single-operator
+  service, and the wrong size for a multi-tenant product.
 - **Sites behind login walls, CAPTCHAs or anti-bot services are out of scope**
   by design, not by omission.
 - **Exports are generated on demand** and held in memory. A 5,000-row export is
@@ -558,7 +592,7 @@ webscrape-pro/
 │   │   ├── workers/        celery_app.py  tasks.py
 │   │   └── main.py
 │   ├── migrations/         Alembic
-│   ├── tests/              189 tests + HTML fixtures
+│   ├── tests/              230 tests + HTML fixtures
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/

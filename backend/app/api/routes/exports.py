@@ -5,10 +5,10 @@ from __future__ import annotations
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import db_session
+from app.api.deps import client_id, db_session
 from app.core.errors import WebScrapeError
 from app.models.job import JobStatus
 from app.schemas.common import ErrorResponse, ExportFormat
@@ -49,6 +49,7 @@ def _export_name(target_url: str) -> str:
     },
 )
 def export_job_results(
+    request: Request,
     job_id: uuid.UUID,
     export_format: ExportFormat = Query(
         default=ExportFormat.CSV,
@@ -67,7 +68,7 @@ def export_job_results(
     the deliverable a client pays for, so bad rows should not be in it unless
     they are asked for explicitly.
     """
-    job = job_service.get_job(db, job_id)
+    job = job_service.get_job(db, job_id, owner=client_id(request))
 
     if job.status is JobStatus.QUEUED:
         raise JobNotExportableError(

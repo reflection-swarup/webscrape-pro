@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     allow_private_networks: bool = False
     user_agent: str = "WebScrapePro/1.0 (+https://github.com/reflection-swarup/webscrape-pro)"
 
+    # ---------- Authentication ----------
+    # ``label:secret`` pairs, comma-separated. Empty means the API is open,
+    # which is refused in production by assert_auth_configured() below.
+    api_keys: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     # ---------- Rate limiting ----------
     rate_limit_scrape_per_minute: int = 10
 
@@ -78,6 +83,44 @@ class Settings(BaseSettings):
                 return json.loads(text)
             return [origin.strip() for origin in text.split(",") if origin.strip()]
         return value
+
+    @field_validator("api_keys", mode="before")
+    @classmethod
+    def _split_api_keys(cls, value: object) -> object:
+        """Accept either a comma-separated string or a JSON array."""
+        if isinstance(value, str):
+            text = value.strip()
+            if text.startswith("["):
+                import json
+
+                return json.loads(text)
+            return [entry.strip() for entry in text.split(",") if entry.strip()]
+        return value
+
+    @cached_property
+    def api_key_map(self) -> dict[str, str]:
+        """``{secret: label}`` for every configured key. Empty means auth is off."""
+        from app.core.auth import parse_api_keys
+
+        return parse_api_keys(self.api_keys)
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.api_key_map)
+
+    def assert_auth_configured(self) -> None:
+        """Refuse to serve an unauthenticated API in production.
+
+        The scraper fetches arbitrary URLs on the caller's behalf. Left open on
+        a public deployment it is an anonymous proxy that will get the host
+        blocklisted, so this is a hard failure at startup rather than a warning
+        nobody reads.
+        """
+        if self.is_production and not self.auth_enabled:
+            raise RuntimeError(
+                "ENVIRONMENT=production requires API_KEYS to be set. "
+                "Refusing to start an unauthenticated public scraper."
+            )
 
     @property
     def database_url(self) -> str:

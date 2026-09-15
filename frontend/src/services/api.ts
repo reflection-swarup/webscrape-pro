@@ -27,6 +27,56 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? ''
 const PREFIX = `${API_BASE}/api/v1`
 
+/**
+ * API key handling.
+ *
+ * The key is held in localStorage so a reload does not log you out. That makes
+ * it readable by any script on this origin, which is an accepted trade for a
+ * single-operator tool: the alternative, an httpOnly cookie, needs a session
+ * endpoint the API deliberately does not have.
+ *
+ * When the server has no keys configured every request simply succeeds without
+ * one, so this costs nothing in local development.
+ */
+const API_KEY_STORAGE = 'webscrape.apiKey'
+const API_KEY_HEADER = 'X-API-Key'
+
+export function getApiKey(): string {
+  try {
+    return localStorage.getItem(API_KEY_STORAGE) ?? ''
+  } catch {
+    // Private-mode browsers can throw on access rather than return null.
+    return ''
+  }
+}
+
+export function setApiKey(key: string): void {
+  try {
+    if (key) localStorage.setItem(API_KEY_STORAGE, key)
+    else localStorage.removeItem(API_KEY_STORAGE)
+  } catch {
+    // Not fatal: the key simply will not survive a reload.
+  }
+}
+
+/**
+ * Broadcast that the server rejected our key.
+ *
+ * An event rather than a callback: the API module has no React context, and
+ * every caller would otherwise have to handle 401 itself and get it wrong
+ * somewhere.
+ */
+export const UNAUTHORIZED_EVENT = 'webscrape:unauthorized'
+
+function notifyUnauthorized(): void {
+  window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
+}
+
+function authHeaders(): Record<string, string> {
+  const key = getApiKey()
+  return key ? { [API_KEY_HEADER]: key } : {}
+}
+
 export class ApiError extends Error {
   readonly code: string
   readonly status: number
@@ -70,6 +120,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...init,
       headers: {
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...authHeaders(),
         ...init?.headers,
       },
     })
@@ -82,7 +133,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     )
   }
 
-  if (!response.ok) throw await toApiError(response)
+  if (!response.ok) {
+    const error = await toApiError(response)
+    if (error.status === 401) notifyUnauthorized()
+    throw error
+  }
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
@@ -150,7 +205,9 @@ export async function downloadExport(
   format: ExportFormat,
   includeInvalid = false,
 ): Promise<void> {
-  const response = await fetch(exportUrl(jobId, format, includeInvalid))
+  const response = await fetch(exportUrl(jobId, format, includeInvalid), {
+    headers: authHeaders(),
+  })
   if (!response.ok) throw await toApiError(response)
 
   const blob = await response.blob()

@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import Pagination, db_session
+from app.api.deps import Pagination, client_id, db_session
 from app.core.config import settings
 from app.models.job import JobStatus
 from app.schemas.common import ErrorResponse, LimitsResponse
@@ -58,10 +58,10 @@ def get_limits() -> LimitsResponse:
     responses=NOT_FOUND,
 )
 def get_job_status(
-    job_id: uuid.UUID, db: Session = Depends(db_session)
+    request: Request, job_id: uuid.UUID, db: Session = Depends(db_session)
 ) -> JobDetail:
     """Status, live counters, timeline and the quality/health reports."""
-    job = job_service.get_job(db, job_id)
+    job = job_service.get_job(db, job_id, owner=client_id(request))
 
     detail = JobDetail.model_validate(job)
     detail.progress_percent = job.progress_percent
@@ -76,6 +76,7 @@ def get_job_status(
     responses=NOT_FOUND,
 )
 def get_job_results(
+    request: Request,
     job_id: uuid.UUID,
     pagination: Pagination = Depends(),
     valid_only: bool = Query(
@@ -85,7 +86,7 @@ def get_job_results(
     db: Session = Depends(db_session),
 ) -> JobResultsResponse:
     """Paged records for a job. Safe to call while the job is still running."""
-    job = job_service.get_job(db, job_id)
+    job = job_service.get_job(db, job_id, owner=client_id(request))
     records, total = job_service.get_records(
         db,
         job_id,
@@ -111,13 +112,18 @@ def get_job_results(
     summary="List job history",
 )
 def list_job_history(
+    request: Request,
     pagination: Pagination = Depends(),
     job_status: JobStatus | None = Query(default=None, alias="status"),
     db: Session = Depends(db_session),
 ) -> JobListResponse:
     """Newest-first job history (design document section 4.11)."""
     jobs, total = job_service.list_jobs(
-        db, limit=pagination.limit, offset=pagination.offset, status=job_status
+        db,
+        limit=pagination.limit,
+        offset=pagination.offset,
+        status=job_status,
+        owner=client_id(request),
     )
     return JobListResponse(
         total=total,
@@ -133,13 +139,15 @@ def list_job_history(
     summary="Cancel a queued or running job",
     responses=NOT_FOUND,
 )
-def cancel_job(job_id: uuid.UUID, db: Session = Depends(db_session)) -> JobSummary:
+def cancel_job(
+    request: Request, job_id: uuid.UUID, db: Session = Depends(db_session)
+) -> JobSummary:
     """Request cancellation.
 
     A queued job never starts. A running worker notices at its next page
     boundary, so cancellation is prompt but not instantaneous.
     """
-    job = job_service.request_cancel(db, job_id)
+    job = job_service.request_cancel(db, job_id, owner=client_id(request))
     return JobSummary.model_validate(job)
 
 
@@ -150,8 +158,10 @@ def cancel_job(job_id: uuid.UUID, db: Session = Depends(db_session)) -> JobSumma
     summary="Delete a job and its records",
     responses=NOT_FOUND,
 )
-def delete_job(job_id: uuid.UUID, db: Session = Depends(db_session)) -> None:
+def delete_job(
+    request: Request, job_id: uuid.UUID, db: Session = Depends(db_session)
+) -> None:
     """Delete a job. Its records go with it via ON DELETE CASCADE."""
-    job = job_service.get_job(db, job_id)
+    job = job_service.get_job(db, job_id, owner=client_id(request))
     db.delete(job)
     db.commit()

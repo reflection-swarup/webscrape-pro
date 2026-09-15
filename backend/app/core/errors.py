@@ -105,3 +105,15 @@ class JobLimitExceededError(WebScrapeError):
     status_code = 400
     code = "limit_exceeded"
     message = "The requested job exceeds the configured resource limits."
+
+
+class AuthenticationError(WebScrapeError):
+    """Raised when a request carries no API key, or an unrecognised one.
+
+    The message deliberately does not distinguish "missing" from "wrong": that
+    difference is useful only to someone guessing keys.
+    """
+
+    status_code = 401
+    code = "unauthorized"
+    message = "A valid API key is required. Send it in the X-API-Key header."

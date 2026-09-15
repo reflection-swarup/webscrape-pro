@@ -525,3 +525,37 @@ td .null { color: var(--text-dim); font-style: italic; }
   font-size: 0.8rem;
   border-top: 1px solid var(--border);
 }
+
+/* ---------- API key control ---------- */
+
+.api-key { position: relative; }
+
+.api-key-popover {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  width: min(20rem, calc(100vw - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.9rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+}
+
+.api-key-popover label {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.api-key-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.api-key-hint.error { color: var(--danger); }

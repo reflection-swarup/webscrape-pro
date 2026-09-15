@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import JobNotFoundError, ResourceNotFoundError
@@ -92,10 +92,20 @@ def create_job(
 # --------------------------------------------------------------------------- #
 
 
-def get_job(db: Session, job_id: uuid.UUID) -> ScrapingJob:
+def get_job(
+    db: Session, job_id: uuid.UUID, *, owner: str | None = None
+) -> ScrapingJob:
+    """Load a job, optionally requiring it to belong to ``owner``.
+
+    A job owned by somebody else raises *not found* rather than *forbidden*.
+    Distinguishing the two would confirm that a given job ID exists, which is
+    the one fact an unauthorised caller should not be able to learn.
+    """
     job = db.get(ScrapingJob, job_id)
     if job is None:
         raise JobNotFoundError(detail=f"job_id={job_id}")
+    if owner is not None and job.user_id is not None and job.user_id != owner:
+        raise JobNotFoundError(detail=f"job_id={job_id} not owned by {owner}")
     return job
 
 
@@ -105,9 +115,18 @@ def list_jobs(
     limit: int = 20,
     offset: int = 0,
     status: JobStatus | None = None,
+    owner: str | None = None,
 ) -> tuple[list[ScrapingJob], int]:
     query = select(ScrapingJob)
     count_query = select(func.count()).select_from(ScrapingJob)
+
+    if owner is not None:
+        # Rows with no owner are unowned and visible to everyone, matching
+        # get_job(). That keeps history readable for jobs created before
+        # authentication existed instead of silently hiding them.
+        mine = or_(ScrapingJob.user_id == owner, ScrapingJob.user_id.is_(None))
+        query = query.where(mine)
+        count_query = count_query.where(mine)
 
     if status is not None:
         query = query.where(ScrapingJob.status == status)
@@ -278,9 +297,11 @@ def fail_job(
     db.commit()
 
 
-def request_cancel(db: Session, job_id: uuid.UUID) -> ScrapingJob:
+def request_cancel(
+    db: Session, job_id: uuid.UUID, *, owner: str | None = None
+) -> ScrapingJob:
     """Mark a job CANCELLED. A running worker notices at its next page boundary."""
-    job = get_job(db, job_id)
+    job = get_job(db, job_id, owner=owner)
     if job.status.is_terminal:
         return job
 

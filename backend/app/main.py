@@ -11,7 +11,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -20,8 +20,9 @@ from slowapi.middleware import SlowAPIMiddleware
 from sqlalchemy import text
 
 from app import __version__
-from app.api.deps import limiter
+from app.api.deps import limiter, require_api_key
 from app.api.routes import configs, exports, jobs, scrape, tools
+from app.core.auth import API_KEY_HEADER
 from app.core.config import settings
 from app.core.errors import WebScrapeError
 from app.core.logging import get_logger, setup_logging
@@ -30,6 +31,11 @@ from app.schemas.common import ErrorResponse, HealthResponse
 
 setup_logging()
 logger = get_logger(__name__)
+
+SECURITY_SCHEME = "ApiKeyAuth"
+
+# Endpoints that never require a key: liveness probes cannot present one.
+PUBLIC_PATHS = frozenset({"/health", "/"})
 
 DESCRIPTION = """
 Extract structured data from publicly accessible websites.
@@ -48,6 +54,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logger.info(
         "starting %s v%s (%s)", settings.app_name, __version__, settings.environment
     )
+    # Raises if this is a production deployment with no API keys set.
+    settings.assert_auth_configured()
+    if settings.auth_enabled:
+        logger.info("API key authentication enabled (%d keys)", len(settings.api_key_map))
+    else:
+        logger.warning(
+            "API key authentication is DISABLED -- every endpoint is open. "
+            "Set API_KEYS before exposing this deployment."
+        )
     if not settings.is_production:
         # Development convenience. Production uses Alembic migrations, run as a
         # separate step so schema changes are reviewed rather than implicit.
@@ -61,6 +76,38 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     yield
     logger.info("shutting down")
+
+
+def _document_security(app: FastAPI) -> None:
+    """Advertise the API key scheme so /docs shows an Authorize button.
+
+    Declared only when keys are configured: on an open development instance a
+    padlock on every endpoint would be actively misleading.
+    """
+    if not settings.auth_enabled:
+        return
+
+    base_openapi = app.openapi
+
+    def custom_openapi() -> dict:
+        schema = base_openapi()
+        components = schema.setdefault("components", {})
+        components.setdefault("securitySchemes", {})[SECURITY_SCHEME] = {
+            "type": "apiKey",
+            "in": "header",
+            "name": API_KEY_HEADER,
+            "description": "Your API key. Every endpoint except /health requires it.",
+        }
+        for path, operations in schema.get("paths", {}).items():
+            if path in PUBLIC_PATHS:
+                continue
+            for operation in operations.values():
+                if isinstance(operation, dict):
+                    operation.setdefault("security", [{SECURITY_SCHEME: []}])
+        app.openapi_schema = schema
+        return schema
+
+    app.openapi = custom_openapi
 
 
 def create_app() -> FastAPI:
@@ -90,11 +137,15 @@ def create_app() -> FastAPI:
     _register_error_handlers(app)
 
     prefix = settings.api_v1_prefix
-    app.include_router(scrape.router, prefix=prefix)
-    app.include_router(jobs.router, prefix=prefix)
-    app.include_router(exports.router, prefix=prefix)
-    app.include_router(configs.router, prefix=prefix)
-    app.include_router(tools.router, prefix=prefix)
+    # Applied to every v1 router rather than route by route, so an endpoint
+    # added later is protected unless it deliberately opts out. /health stays
+    # public below, because a load balancer cannot present a key.
+    guarded = [Depends(require_api_key)]
+    app.include_router(scrape.router, prefix=prefix, dependencies=guarded)
+    app.include_router(jobs.router, prefix=prefix, dependencies=guarded)
+    app.include_router(exports.router, prefix=prefix, dependencies=guarded)
+    app.include_router(configs.router, prefix=prefix, dependencies=guarded)
+    app.include_router(tools.router, prefix=prefix, dependencies=guarded)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
@@ -125,6 +176,8 @@ def create_app() -> FastAPI:
             database=database,
             broker=broker,
         )
+
+    _document_security(app)
 
     @app.get("/", include_in_schema=False)
     def root() -> dict[str, str]:
