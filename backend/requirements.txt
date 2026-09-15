@@ -1,0 +1,31 @@
+# ---- Web framework ----
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic==2.10.4
+pydantic-settings==2.7.0
+python-multipart==0.0.20
+
+# ---- Database ----
+sqlalchemy==2.0.36
+psycopg[binary]==3.2.3
+alembic==1.14.0
+
+# ---- Background jobs ----
+celery==5.4.0
+redis==5.2.1
+
+# ---- Scraping ----
+httpx==0.28.1
+beautifulsoup4==4.12.3
+lxml==5.3.0
+soupsieve==2.6
+playwright==1.49.1
+
+# ---- Data processing / export ----
+pandas==2.2.3
+openpyxl==3.1.5
+
+# ---- Utilities ----
+python-dateutil==2.9.0.post0
+slowapi==0.1.9
+tenacity==9.0.0

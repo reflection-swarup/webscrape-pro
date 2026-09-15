@@ -1,0 +1,27 @@
+# Normalise line endings.
+#
+# Without this, a clone on Windows checks files out with CRLF, and files that
+# are copied into a Linux container break: nginx rejects a conf with CR in it,
+# and a shell script with CRLF fails with "bad interpreter". Forcing LF on
+# everything text keeps the repository identical across machines.
+
+* text=auto eol=lf
+
+# Windows-only files keep CRLF.
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# Binary: never touch, never diff.
+*.docx  binary
+*.xlsx  binary
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+
+# Generated; collapse in review and exclude from language stats.
+frontend/package-lock.json  linguist-generated=true -diff
+backend/migrations/versions/*.py  linguist-generated=true

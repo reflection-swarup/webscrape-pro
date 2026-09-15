@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Demo shop - page 2</title></head>
+<body>
+  <main>
+    <ul class="product-grid">
+      <!-- Repeated from page 1: the deduplicator must drop this. -->
+      <li class="product">
+        <h2 class="product-title">Wireless Keyboard</h2>
+        <span class="price">$1,299.99</span>
+        <span class="rating">4.8 stars</span>
+        <span class="availability">In stock</span>
+        <a class="product-link" href="/products/wireless-keyboard">Details</a>
+      </li>
+      <li class="product">
+        <h2 class="product-title">Monitor Arm</h2>
+        <span class="price">$210.10</span>
+        <span class="rating">4.1 stars</span>
+        <span class="availability">In stock</span>
+        <a class="product-link" href="/products/monitor-arm">Details</a>
+      </li>
+      <!-- Missing price and rating: cleanable, but incomplete. -->
+      <li class="product">
+        <h2 class="product-title">Cable Tray</h2>
+        <span class="availability">In stock</span>
+        <a class="product-link" href="/products/cable-tray">Details</a>
+      </li>
+      <!-- An empty wrapper the extractor should skip entirely. -->
+      <li class="product"></li>
+    </ul>
+
+    <div class="pagination"><span class="current">2</span></div>
+  </main>
+</body>
+</html>
