@@ -32,7 +32,16 @@ TEMPLATES: list[dict[str, Any]] = [
             "name": "Book catalogue",
             "item_selector": "article.product_pod",
             "fields": [
-                {"name": "title", "selector": "h3 a", "type": "text", "required": True},
+                {
+                    "name": "title",
+                    "selector": "h3 a",
+                    "type": "text",
+                    # The link text is truncated ("A Light in the ..."); the
+                    # title attribute carries the full name.
+                    "extract": "attribute",
+                    "attribute": "title",
+                    "required": True,
+                },
                 {"name": "price", "selector": "p.price_color", "type": "price"},
                 {"name": "availability", "selector": "p.instock", "type": "boolean"},
                 {

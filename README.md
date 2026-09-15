@@ -1,5 +1,9 @@
 # WebScrape Pro
 
+[![CI](https://github.com/reflection-swarup/webscrape-pro/actions/workflows/ci.yml/badge.svg)](https://github.com/reflection-swarup/webscrape-pro/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
+
 **Turn websites into structured data.** A production-oriented web data extraction
 platform built with Python and FastAPI for extracting, validating, cleaning and
 exporting structured data from publicly accessible websites.
@@ -142,7 +146,7 @@ unpleasant class of bug.
 ## Quick start
 
 ```bash
-git clone <your-repo-url> webscrape-pro
+git clone https://github.com/reflection-swarup/webscrape-pro.git
 cd webscrape-pro
 cp .env.example .env          # edit SECRET_KEY and the Postgres password
 docker compose up --build
@@ -180,7 +184,8 @@ curl -X POST http://localhost:8000/api/v1/scrape \
       "name": "Books",
       "item_selector": "article.product_pod",
       "fields": [
-        {"name": "title",  "selector": "h3 a",          "type": "text"},
+        {"name": "title",  "selector": "h3 a",          "type": "text",
+         "extract": "attribute", "attribute": "title"},
         {"name": "price",  "selector": "p.price_color", "type": "price"},
         {"name": "url",    "selector": "h3 a",          "type": "url"}
       ],
@@ -274,6 +279,27 @@ Base path: `/api/v1`. Full interactive documentation at `/docs`.
 | `POST` | `/tools/autodetect` | Propose a configuration from a URL alone |
 | `POST` | `/tools/preview` | Dry-run a configuration against one page |
 | `POST` | `/tools/robots-check` | Check a URL against its site's robots.txt |
+
+All three take `target_url`; `preview` also takes a `config`:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/tools/autodetect   -H 'Content-Type: application/json'   -d '{"target_url": "http://books.toscrape.com/"}'
+```
+
+```bash
+curl -X POST http://localhost:8000/api/v1/tools/preview   -H 'Content-Type: application/json'   -d '{
+    "target_url": "http://books.toscrape.com/catalogue/page-1.html",
+    "config": {
+      "name": "Books",
+      "item_selector": "article.product_pod",
+      "fields": [{"name": "price", "selector": "p.price_color", "type": "price"}]
+    }
+  }'
+```
+
+`autodetect` returns a `suggested_config` ready to paste into `/scrape`, plus
+sample records. `preview` returns ~5 cleaned records and a `field_hit_rate` per
+field, so you can confirm selectors before committing to a full run.
 
 ### Configurations
 
@@ -466,7 +492,7 @@ visible — collect it only with a lawful basis.
 
 ```bash
 cd backend
-pytest                              # 178 tests, no network or containers needed
+pytest                              # 189 tests, no network or containers needed
 pytest --cov=app --cov-report=term-missing
 ruff check .
 ```
@@ -532,7 +558,7 @@ webscrape-pro/
 │   │   ├── workers/        celery_app.py  tasks.py
 │   │   └── main.py
 │   ├── migrations/         Alembic
-│   ├── tests/              178 tests + HTML fixtures
+│   ├── tests/              189 tests + HTML fixtures
 │   └── Dockerfile
 ├── frontend/
 │   ├── src/

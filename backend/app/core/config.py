@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     # ---------- Safety ----------
     respect_robots_txt: bool = True
     allow_private_networks: bool = False
-    user_agent: str = "WebScrapePro/1.0 (+https://github.com/your-handle/webscrape-pro)"
+    user_agent: str = "WebScrapePro/1.0 (+https://github.com/reflection-swarup/webscrape-pro)"
 
     # ---------- Rate limiting ----------
     rate_limit_scrape_per_minute: int = 10
