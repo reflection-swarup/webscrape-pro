@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom'
 
 import ConfigBuilder, { emptyConfig } from '../components/ConfigBuilder'
 import { CellValue, ErrorAlert, Spinner } from '../components/common'
+import Landing from '../components/Landing'
 import * as api from '../services/api'
 import type {
   ConfigTemplate,
@@ -126,9 +127,11 @@ export default function NewJobPage() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>New scraping job</h1>
-        <p>Turn a web page into a structured dataset you can download.</p>
+      <Landing />
+
+      <div className="page-head section-head">
+        <h2>Start a job</h2>
+        <p>Paste a URL, or load a template to see it work straight away.</p>
       </div>
 
       <ErrorAlert error={error} onDismiss={() => setError(null)} />

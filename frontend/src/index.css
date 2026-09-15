@@ -559,3 +559,141 @@ td .null { color: var(--text-dim); font-style: italic; }
 }
 
 .api-key-hint.error { color: var(--danger); }
+
+/* ---------- Landing (New job page header) ---------- */
+
+.landing { margin-bottom: 1.75rem; }
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: 2.4rem 2rem 2.1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background:
+    radial-gradient(1100px 380px at 8% -40%, var(--accent-soft), transparent 70%),
+    var(--bg-raised);
+}
+
+/* A hairline of accent along the top edge, so the panel reads as the primary
+   surface without needing a heavy filled background. */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), transparent 60%);
+}
+
+.hero-eyebrow {
+  margin: 0 0 0.6rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.hero-title {
+  margin: 0 0 0.7rem;
+  font-size: clamp(1.7rem, 3.4vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+  max-width: 20ch;
+}
+
+.hero-sub {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 1.02rem;
+  color: var(--text-muted);
+}
+
+.hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.35rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hero-chips li {
+  padding: 0.32rem 0.7rem;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+/* A check mark rather than an icon font: one character, no extra request. */
+.hero-chips li::before {
+  content: '✓';
+  margin-right: 0.4rem;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-top: 0.9rem;
+}
+
+.step {
+  padding: 1.1rem 1.05rem;
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.step h3 {
+  margin: 0.6rem 0 0.35rem;
+  font-size: 0.97rem;
+}
+
+.step p {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+@media (max-width: 960px) {
+  .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero { padding: 1.9rem 1.35rem 1.7rem; }
+}
+
+@media (max-width: 560px) {
+  .steps { grid-template-columns: 1fr; }
+}
+
+/* A section heading inside a page that already has a hero, so it steps down
+   from the hero's h1 rather than competing with it. */
+.section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding-bottom: 0.7rem;
+  border-bottom: 1px solid var(--border);
+}
+.section-head h2 { margin: 0; font-size: 1.1rem; }
+.section-head p { font-size: 0.88rem; }
