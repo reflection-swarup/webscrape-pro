@@ -1,0 +1,74 @@
+# WebScrape Pro - production overlay for a single host (Oracle Cloud ARM).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# What this changes from the development stack:
+#
+#   * Nothing is published to the host. Ingress arrives through a Cloudflare
+#     Tunnel, which dials *out* from this machine, so the server needs no open
+#     inbound port and its IP never appears in DNS. On Oracle that also sidesteps
+#     the usual pain of their security lists and the distro's own iptables rules
+#     disagreeing about which ports are open.
+#   * ENVIRONMENT=production, which makes the API refuse to start unless
+#     API_KEYS is set. An open scraper on a public address is an anonymous
+#     proxy, so this is a hard failure rather than a warning.
+#   * Explicit memory limits. The free Ampere A1 allocation is 2 OCPU / 12 GB,
+#     and an unbounded Chromium is the one process here that can eat all of it.
+#
+# The frontend serves the UI and reverse-proxies /api and /health to the API, so
+# the tunnel has a single target and the browser only ever talks to one origin.
+
+services:
+  postgres:
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  redis:
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
+  api:
+    environment:
+      ENVIRONMENT: production
+    # Reachable only from the compose network, via the frontend's proxy.
+    ports: !override []
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  worker:
+    environment:
+      ENVIRONMENT: production
+    # Two Chromium slots at roughly 400 MB each, plus headroom for lxml on a
+    # large page. Raising concurrency past the core count trades latency for
+    # nothing: rendering is CPU-bound and there are only two cores.
+    deploy:
+      resources:
+        limits:
+          memory: 6g
+
+  frontend:
+    ports: !override []
+    deploy:
+      resources:
+        limits:
+          memory: 128m
+
+  # Outbound-only ingress. The token names which tunnel to join and is created
+  # in the Cloudflare dashboard; see docs/DEPLOYMENT.md.
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      frontend: {condition: service_started}
+    networks: [internal]
+    deploy:
+      resources:
+        limits:
+          memory: 128m

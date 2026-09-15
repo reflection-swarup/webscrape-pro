@@ -20,6 +20,7 @@ and the cleaned dataset comes back as CSV, Excel or JSON.
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
 - [Local development](#local-development)
+- [Deployment](#deployment)
 - [API reference](#api-reference)
 - [Extraction configuration](#extraction-configuration)
 - [The data pipeline](#the-data-pipeline)
@@ -254,6 +255,22 @@ alembic check                  # fails if the models and migrations have drifted
 `init_db()` creates tables directly on startup in development. Staging and
 production use Alembic, so schema changes get reviewed rather than applied
 implicitly.
+
+---
+
+## Deployment
+
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) walks through a free always-on
+deployment on Oracle Cloud's Ampere tier, fronted by a Cloudflare Tunnel.
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+The production overlay publishes **no host ports** — ingress arrives through a
+tunnel that dials outward, so the server needs no open inbound port and its IP
+stays out of DNS. It also sets `ENVIRONMENT=production`, which makes the API
+refuse to start unless `API_KEYS` is set.
 
 ---
 
